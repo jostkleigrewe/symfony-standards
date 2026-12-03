@@ -100,6 +100,8 @@ jobs:
   deploy:
     name: Deploy
     needs: checks
+    # Only a real push deploys. A manual run (workflow_dispatch on develop/master) and pull requests stop after the
+    # checks — tests/workflow-triggers.sh guards this condition.
     if: >-
       github.event_name == 'push'
       && (github.ref_name == inputs.beta-branch || github.ref_name == inputs.live-branch)

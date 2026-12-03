@@ -11,6 +11,8 @@ on:
   push:
     branches: [develop, master]
   pull_request:
+  # Manual run (Actions tab or API): checks only, never a deploy. Lets a missing run be started again, e.g. after a
+  # GitHub Actions outage swallowed the push event; the senior merge run uses it for exactly that. Keep this line.
   workflow_dispatch:
 
 # deployments: the deploy job records the rolled-out commit per environment (GitHub deployments, shown in the hub).
