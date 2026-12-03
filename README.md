@@ -61,6 +61,13 @@ push develop/master → CI checks → green → POST deploy webhook → hosting 
 3. Hosting runs `bash deploy/post-deploy.sh` after the pull (Plesk: "Additional deployment actions").
 4. Server-only values in `.env.local`: `APP_ENV`, secrets, optional `DEPLOY_HEALTH_URL` (must answer 2xx).
 
+**Manual runs.** The `ci.yml` template has `on: workflow_dispatch`, so a run can be started by hand (Actions tab,
+`gh workflow run ci.yml --ref develop`) or by API — e.g. when a GitHub Actions outage swallowed the push event and the
+commit never got a check run. The senior merge run does this automatically when the merge commit on the beta branch has
+no CI. A manual run only runs the checks; the deploy job requires `github.event_name == 'push'` and is skipped. To roll
+out such a commit, push again (or call the hosting webhook yourself). Projects with an older `ci.yml` add the line
+`workflow_dispatch:` under `on:`; GitHub only offers the trigger once the file with it is on the default branch.
+
 Project-specific deploy steps (seeds, imports) go into `deploy/post-deploy.local.sh`; it runs after the migrations.
 
 Before it changes anything, the script asks Symfony itself (`Dotenv::bootEnv()` from `vendor/`, the logic of

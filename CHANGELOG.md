@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+- `tests/workflow-triggers.sh` guards two workflow properties: the `ci.yml` template keeps `workflow_dispatch` under `on:`, and the deploy job of the reusable workflow only runs on `push` (never on a manual run or a pull request). Runs in the self-test workflow with the other script tests.
+
+### Changed
+- README "Deploy with test gate" and the `ci.yml` template document manual runs: `workflow_dispatch` restarts the checks for a commit whose push event got lost (e.g. GitHub Actions outage on 2026-12-02; the senior merge run triggers it automatically on the beta branch), never deploys. Projects whose `ci.yml` predates the template add `workflow_dispatch:` under `on:`.
+
 ## [1.5.1] - 2026-11-21
 
 ### Fixed
