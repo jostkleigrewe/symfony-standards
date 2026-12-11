@@ -45,6 +45,7 @@ Some steps only warn: the run stays green and ends with `✅ all checks passed (
 | Step | Warns when | Fix |
 |---|---|---|
 | `app-secret` (`app-secret-in-env`) | an `APP_SECRET` line in `.env` has a value (`.env` is committed). `.env.local*`, `.env.dev` and `.env.test` are not checked; the value is never printed. | Put the secret into `.env.local` on the server first, then leave `APP_SECRET=` empty in `.env`. |
+| `composer-audit` | the advisory source gives no answer — Packagist or GitHub unreachable, HTTP status other than 200, timeout (`composer audit --ignore-unreachable` reports `The following repositories were unreachable:`), warned only after one retry (`SYMFONY_STANDARDS_AUDIT_RETRY_DELAY`, default 10 s). No result about the packages; findings and every other error still fail. Needs Composer 2.9.0 or later, older versions keep failing on an outage. | Run the check again later. |
 | `importmap-audit` | the GitHub advisory API gives no answer: rate limit for unauthenticated requests (HTTP 403, no retry), or an outage — HTTP 5xx or a network error, warned only after one retry (`SYMFONY_STANDARDS_AUDIT_RETRY_DELAY`, default 10 s). No result about the packages; findings and every other error still fail. | Run the check again later. |
 
 Existing projects: run `fix` once, then create a PHPStan baseline
