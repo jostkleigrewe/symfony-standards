@@ -29,7 +29,7 @@ The package requires the tools (php-cs-fixer pinned exactly, the others with `^`
 phpstan.neon               includes config/phpstan.neon; paths, level, baseline live here
 rector.php                 one line → config/rector.php (chain ->withSkip()/->withRules())
 .github/workflows/ci.yml   calls the reusable workflow at a pinned tag (@vX.Y.Z) — set php-version
-.github/dependabot.yml     composer + github-actions, monthly, grouped, no majors — raises the pinned workflow tag
+.github/dependabot.yml     composer + github-actions, monthly, grouped, no majors, symfony/* patches only — raises the pinned workflow tag
 deploy/post-deploy.sh      keep identical to the template
 deploy/deploy.env          versioned deploy settings (PHP binary, PATH, required vars) — no secrets
 ```

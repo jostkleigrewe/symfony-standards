@@ -13,6 +13,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 - README "Deploy with test gate" and the `ci.yml` template document manual runs: `workflow_dispatch` restarts the checks for a commit whose push event got lost (e.g. GitHub Actions outage on 2026-12-02; the senior merge run triggers it automatically on the beta branch), never deploys. Projects whose `ci.yml` predates the template add `workflow_dispatch:` under `on:`.
+- Template `.github/dependabot.yml`: `symfony/*` gets patch updates only — an `ignore` entry with `version-update:semver-minor` keeps Symfony minor upgrades (e.g. 8.1 → 8.2) out of the grouped `composer` pull request; they get their own change. Background: coole-hufe pull request #49 raised eight `symfony/*` packages to 8.2 while `framework-bundle`, `console`, `twig-bundle` and `extra.symfony.require` stayed on 8.1. The pattern also matches separately versioned packages such as `symfony/ux-*` and `symfony/monolog-bundle`. `init` never overwrites, so existing projects add the entry by hand.
 
 ## [1.5.1] - 2026-11-21
 
