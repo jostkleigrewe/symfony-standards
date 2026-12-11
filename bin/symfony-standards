@@ -60,6 +60,23 @@ check_app_secret() {
     return $found
 }
 
+# DE: Erkennt einen Ausfall der GitHub-Advisory-API in der Ausgabe von importmap:audit und gibt die Ursache aus
+#     („HTTP 502“ bzw. „network error“). Muster aus ImportMapAuditor: Status ≠ 200 → „Error %d auditing packages“;
+#     Transportfehler (DNS, Timeout, TLS) kommen aus symfony/http-client mit der URL bzw. dem Host api.github.com im Text.
+#     Die Konsole bricht lange Meldungen hart um — darum für den Host ohne Leerraum vergleichen.
+# EN: Detects an outage of the GitHub advisory API in the importmap:audit output and prints the cause. ImportMapAuditor
+#     throws "Error %d auditing packages" for a non-200 status; transport errors from symfony/http-client name the URL
+#     or host api.github.com. The console hard-wraps long messages, so the host is matched without whitespace.
+advisory_outage() {
+    local re='Error (5[0-9][0-9]) auditing packages'
+    if [[ $1 =~ $re ]]; then echo "HTTP ${BASH_REMATCH[1]}"; return 0; fi
+    # DE: Jede andere HTTP-Antwort ist kein Ausfall. EN: Any other HTTP status is not an outage.
+    [[ $1 == *"auditing packages"* ]] && return 1
+    local flat=${1//[[:space:]]/}
+    [[ $flat == *api.github.com* ]] && { echo "network error"; return 0; }
+    return 1
+}
+
 console_has() { php bin/console list --raw 2>/dev/null | awk '{print $1}' | grep -x "$1" >/dev/null; }
 
 # DE: Schritt ausführen. Rückgabe 0 = ok, SKIPPED = Voraussetzung fehlt im Projekt, sonst Fehler.
@@ -108,19 +125,30 @@ run_step() {
             #     IP, GitHub-Runner teilen sich IPs. Scheitert der Abruf NUR am Ratenlimit (HTTP 403 „rate limit“), ist das
             #     kein Befund über das Projekt: Warnung statt Fehler (--strict macht sie wieder rot). Funde und alle anderen
             #     Fehler bleiben Fehler. Anlass: 21.11.2026 zweimal rote CI in skeleton (8.5) nur durch das Limit.
+            #     Dasselbe gilt für einen Ausfall des Dienstes (HTTP 5xx, Netzwerkfehler): erst ein Wiederholungsversuch,
+            #     dann Warnung. Anlass: sso-eurip-com Lauf 48582423143 (10.12.2026) rot durch „Error 502“, Versuch 2 grün.
             # EN: Symfony queries the GitHub advisory API without a token (60 requests/hour per IP, shared runner IPs).
             #     A failure caused only by the rate limit says nothing about the project: warn instead of fail.
-            local audit audit_rc
-            audit=$(php bin/console importmap:audit 2>&1)
-            audit_rc=$?
-            printf '%s\n' "$audit"
-            [[ $audit_rc -eq 0 ]] && return 0
-            if [[ $audit == *"Error 403 auditing packages"* && $audit == *"rate limit"* ]]; then
-                echo "importmap:audit could not reach the GitHub advisory API (rate limit for unauthenticated requests)." >&2
-                echo "No result about the packages — run it again later (composer-audit is not affected)." >&2
-                return $WARNED
-            fi
-            return "$audit_rc"
+            #     Same for an outage (HTTP 5xx, network error): retry once, then warn.
+            local audit audit_rc outage attempt delay=${SYMFONY_STANDARDS_AUDIT_RETRY_DELAY:-10}
+            for attempt in 1 2; do
+                audit=$(php bin/console importmap:audit 2>&1)
+                audit_rc=$?
+                printf '%s\n' "$audit"
+                [[ $audit_rc -eq 0 ]] && return 0
+                if [[ $audit == *"Error 403 auditing packages"* && $audit == *"rate limit"* ]]; then
+                    # DE: Kein Wiederholungsversuch — er würde das Limit nur weiter belasten. EN: No retry, it only adds to the limit.
+                    echo "importmap:audit could not reach the GitHub advisory API (rate limit for unauthenticated requests)." >&2
+                    echo "No result about the packages — run it again later (composer-audit is not affected)." >&2
+                    return $WARNED
+                fi
+                outage=$(advisory_outage "$audit") || return "$audit_rc"
+                [[ $attempt -eq 1 ]] || break
+                echo "importmap:audit: GitHub advisory API unavailable ($outage) — retrying once in ${delay}s." >&2
+                sleep "$delay"
+            done
+            echo "importmap:audit could not reach the GitHub advisory API ($outage). No result about the packages — run it again later (composer-audit is not affected)." >&2
+            return $WARNED
             ;;
         phpunit)
             [[ -d tests ]] || return $SKIPPED

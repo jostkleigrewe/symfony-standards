@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed
+- `check`, step `importmap-audit`: an outage of the GitHub advisory API — HTTP 5xx (`Error 502 auditing packages`) or a network error from `symfony/http-client` (DNS, timeout, TLS) — no longer fails the step. It retries once after 10 seconds (`SYMFONY_STANDARDS_AUDIT_RETRY_DELAY`) and then warns like the rate limit does: there is no result about the packages. Findings and every other error still fail, `--strict` turns the warning into a failure, the rate limit is not retried. Covered by `tests/importmap-audit.sh`. Background: sso-eurip-com run 48582423143 (2026-12-10) failed on `Error 502 auditing packages`, the second attempt was green.
+
 ### Added
 - `tests/workflow-triggers.sh` guards two workflow properties: the `ci.yml` template keeps `workflow_dispatch` under `on:`, and the deploy job of the reusable workflow only runs on `push` (never on a manual run or a pull request). Runs in the self-test workflow with the other script tests.
 
