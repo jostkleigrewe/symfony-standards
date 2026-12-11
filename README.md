@@ -57,7 +57,8 @@ push develop/master → CI checks → green → POST deploy webhook → hosting 
 ```
 
 1. Repository secrets `DEPLOY_WEBHOOK_BETA` / `DEPLOY_WEBHOOK_LIVE` = the hosting's webhook URL
-   (Plesk: Websites & Domains → Git → Repository settings). Without a secret the deploy job only logs a notice.
+   (Plesk: Websites & Domains → Git → Repository settings). Without the secret for the pushed branch the deploy job
+   only logs a notice — a `master` push without `DEPLOY_WEBHOOK_LIVE` never falls back to the beta webhook.
 2. Remove the hosting's push webhook from the GitHub repository — otherwise it deploys before CI.
 3. Hosting runs `bash deploy/post-deploy.sh` after the pull (Plesk: "Additional deployment actions").
 4. Server-only values in `.env.local`: `APP_ENV`, secrets, optional `DEPLOY_HEALTH_URL` (must answer 2xx).
