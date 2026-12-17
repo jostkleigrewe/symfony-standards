@@ -29,7 +29,7 @@ The package requires the tools (php-cs-fixer pinned exactly, the others with `^`
 phpstan.neon               includes config/phpstan.neon; paths, level, baseline live here
 rector.php                 one line → config/rector.php (chain ->withSkip()/->withRules())
 .github/workflows/ci.yml   calls the reusable workflow at a pinned tag (@vX.Y.Z) — set php-version
-.github/dependabot.yml     composer + github-actions, monthly, grouped, no majors — raises the pinned workflow tag
+.github/dependabot.yml     composer + github-actions, monthly, grouped, no majors, symfony/* patches only — raises the pinned workflow tag
 deploy/post-deploy.sh      keep identical to the template
 deploy/deploy.env          versioned deploy settings (PHP binary, PATH, required vars) — no secrets
 ```
@@ -45,6 +45,8 @@ Some steps only warn: the run stays green and ends with `✅ all checks passed (
 | Step | Warns when | Fix |
 |---|---|---|
 | `app-secret` (`app-secret-in-env`) | an `APP_SECRET` line in `.env` has a value (`.env` is committed). `.env.local*`, `.env.dev` and `.env.test` are not checked; the value is never printed. | Put the secret into `.env.local` on the server first, then leave `APP_SECRET=` empty in `.env`. |
+| `composer-audit` | the advisory source gives no answer — Packagist or GitHub unreachable, HTTP status other than 200, timeout (`composer audit --ignore-unreachable` reports `The following repositories were unreachable:`), warned only after one retry (`SYMFONY_STANDARDS_AUDIT_RETRY_DELAY`, default 10 s). No result about the packages; findings and every other error still fail. Needs Composer 2.9.0 or later, older versions keep failing on an outage. | Run the check again later. |
+| `importmap-audit` | the GitHub advisory API gives no answer: rate limit for unauthenticated requests (HTTP 403, no retry), or an outage — HTTP 5xx or a network error, warned only after one retry (`SYMFONY_STANDARDS_AUDIT_RETRY_DELAY`, default 10 s). No result about the packages; findings and every other error still fail. | Run the check again later. |
 
 Existing projects: run `fix` once, then create a PHPStan baseline
 (`vendor/bin/phpstan analyse --generate-baseline`, add it to `phpstan.neon`). New code must not add entries.
@@ -56,7 +58,8 @@ push develop/master → CI checks → green → POST deploy webhook → hosting 
 ```
 
 1. Repository secrets `DEPLOY_WEBHOOK_BETA` / `DEPLOY_WEBHOOK_LIVE` = the hosting's webhook URL
-   (Plesk: Websites & Domains → Git → Repository settings). Without a secret the deploy job only logs a notice.
+   (Plesk: Websites & Domains → Git → Repository settings). Without the secret for the pushed branch the deploy job
+   only logs a notice — a `master` push without `DEPLOY_WEBHOOK_LIVE` never falls back to the beta webhook.
 2. Remove the hosting's push webhook from the GitHub repository — otherwise it deploys before CI.
 3. Hosting runs `bash deploy/post-deploy.sh` after the pull (Plesk: "Additional deployment actions").
 4. Server-only values in `.env.local`: `APP_ENV`, secrets, optional `DEPLOY_HEALTH_URL` (must answer 2xx).

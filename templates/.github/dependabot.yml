@@ -1,5 +1,5 @@
 # Standard: jostkleigrewe/symfony-standards (follows the Senior profile standard dependabot-1.0)
-# Monthly, grouped (minor + patch per ecosystem, separate security group), no major bumps.
+# Monthly, grouped (minor + patch per ecosystem, separate security group), no major bumps, symfony/* patches only.
 # github-actions raises the pinned workflow tag in .github/workflows/ci.yml (symfony-ci.yml@vX.Y.Z) by pull request,
 # so every package release passes this project's CI before it is merged. Major releases of the package are ignored
 # on purpose: they may turn a green project red and get their own change.
@@ -28,6 +28,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Symfony minor upgrades (e.g. 8.1 → 8.2) get their own change: Dependabot raised only some symfony/* packages
+      # and left extra.symfony.require behind (mixed minors). symfony/* gets patches only; composer-audit still fails
+      # when a security fix needs a newer minor.
+      - dependency-name: "symfony/*"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /

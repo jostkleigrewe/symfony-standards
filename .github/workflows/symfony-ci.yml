@@ -113,11 +113,16 @@ jobs:
     # environment (beta/live) — the rolled-out commit becomes visible on GitHub and in the hub. Without it: a warning.
     steps:
       - name: Trigger deploy webhook
+        # Both secrets are passed separately and the script picks one by TARGET. `cond && secrets.live || secrets.beta`
+        # would fall back to the beta secret when the live secret is empty: a master push then called the beta webhook
+        # and recorded a wrong "live" deployment (coole-hufe run 48584947183, 2026-12-10). tests/deploy-webhook.sh guards it.
         env:
-          WEBHOOK: ${{ github.ref_name == inputs.live-branch && secrets.deploy-webhook-live || secrets.deploy-webhook-beta }}
+          WEBHOOK_LIVE: ${{ secrets.deploy-webhook-live }}
+          WEBHOOK_BETA: ${{ secrets.deploy-webhook-beta }}
           TARGET: ${{ github.ref_name == inputs.live-branch && 'live' || 'beta' }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$TARGET" = live ]; then WEBHOOK="$WEBHOOK_LIVE"; else WEBHOOK="$WEBHOOK_BETA"; fi
           if [ -z "$WEBHOOK" ]; then
             echo "::notice title=Deploy::No $TARGET webhook secret set — nothing deployed."
             exit 0

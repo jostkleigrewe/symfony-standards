@@ -60,6 +60,78 @@ check_app_secret() {
     return $found
 }
 
+# DE: Erkennt einen Ausfall der GitHub-Advisory-API in der Ausgabe von importmap:audit und gibt die Ursache aus
+#     („HTTP 502“ bzw. „network error“). Muster aus ImportMapAuditor: Status ≠ 200 → „Error %d auditing packages“;
+#     Transportfehler (DNS, Timeout, TLS) kommen aus symfony/http-client mit der URL bzw. dem Host api.github.com im Text.
+#     Die Konsole bricht lange Meldungen hart um — darum für den Host ohne Leerraum vergleichen.
+# EN: Detects an outage of the GitHub advisory API in the importmap:audit output and prints the cause. ImportMapAuditor
+#     throws "Error %d auditing packages" for a non-200 status; transport errors from symfony/http-client name the URL
+#     or host api.github.com. The console hard-wraps long messages, so the host is matched without whitespace.
+advisory_outage() {
+    local re='Error (5[0-9][0-9]) auditing packages'
+    if [[ $1 =~ $re ]]; then echo "HTTP ${BASH_REMATCH[1]}"; return 0; fi
+    # DE: Jede andere HTTP-Antwort ist kein Ausfall. EN: Any other HTTP status is not an outage.
+    [[ $1 == *"auditing packages"* ]] && return 1
+    local flat=${1//[[:space:]]/}
+    [[ $flat == *api.github.com* ]] && { echo "network error"; return 0; }
+    return 1
+}
+
+# DE: Erkennt einen Ausfall der Advisory-Quelle in der Ausgabe von composer audit --ignore-unreachable und gibt die Ursache
+#     aus. Composer (Advisory/Auditor.php, ab 2.9.0) fängt mit dem Schalter jede TransportException (HTTP ≠ 200, curl-Fehler,
+#     Timeout) ab, endet mit Exit 0 („No security vulnerability advisories found.“) und meldet nur auf stderr „The following
+#     repositories were unreachable:“ mit der Meldung je Quelle. Diese Zeile darf nie still als „keine Funde“ durchgehen.
+#     Ohne den Schalter bricht Composer mit Exit 100 ab — das bleibt ein Fehler.
+# EN: Detects an outage of the advisory source in the output of composer audit --ignore-unreachable and prints the cause.
+#     With the flag Composer (Advisory/Auditor.php, since 2.9.0) catches every TransportException, exits 0 and only reports
+#     "The following repositories were unreachable:" on stderr. That line must never pass silently as "no findings".
+composer_audit_outage() {
+    local out=$1 rc=$2 re
+    # DE: Funde, Abandoned-Fehler und alle anderen Fehler bleiben rot. EN: Findings and every other error stay red.
+    [[ $rc -eq 0 && $out == *"The following repositories were unreachable:"* ]] || return 1
+    re='\(HTTP/[0-9.]+ ([0-9]{3})'
+    if [[ $out =~ $re ]]; then echo "HTTP ${BASH_REMATCH[1]}"; return 0; fi
+    re='curl error ([0-9]+)'
+    if [[ $out =~ $re ]]; then echo "curl error ${BASH_REMATCH[1]}"; return 0; fi
+    echo "unreachable"
+}
+
+# DE: Wie composer_audit_outage für importmap:audit. Rückgabe 2 = Ratenlimit (Warnung ohne Wiederholung, sie würde das Limit
+#     nur weiter belasten).
+# EN: Same for importmap:audit. Returns 2 for the rate limit (warn without a retry, it only adds to the limit).
+importmap_audit_outage() {
+    [[ $2 -eq 0 ]] && return 1
+    if [[ $1 == *"Error 403 auditing packages"* && $1 == *"rate limit"* ]]; then
+        echo "rate limit for unauthenticated requests"
+        return 2
+    fi
+    advisory_outage "$1"
+}
+
+# DE: Führt einen Audit-Befehl aus und gibt seine Ausgabe weiter. Meldet der Erkenner einen Ausfall der Advisory-Quelle
+#     (Rückgabe 0), folgt nach SYMFONY_STANDARDS_AUDIT_RETRY_DELAY Sekunden (Standard 10) genau ein Wiederholungsversuch,
+#     danach Warnung statt Fehler; Rückgabe 2 warnt sofort. Sonst gilt der Exit-Code des Befehls.
+#     Aufruf: run_audit <Name> <Quelle> <anderer Schritt> <Erkenner> <Befehl…>
+# EN: Runs an audit command and passes its output on. On an outage of the advisory source (detector returns 0) it retries
+#     once, then warns instead of failing; detector result 2 warns at once. Otherwise the command's exit code counts.
+run_audit() {
+    local name=$1 source=$2 other=$3 detect=$4 out rc cause dr attempt delay=${SYMFONY_STANDARDS_AUDIT_RETRY_DELAY:-10}
+    shift 4
+    for attempt in 1 2; do
+        out=$("$@" 2>&1)
+        rc=$?
+        printf '%s\n' "$out"
+        cause=$("$detect" "$out" "$rc")
+        dr=$?
+        [[ $dr -eq 1 ]] && return "$rc"
+        [[ $dr -eq 0 && $attempt -eq 1 ]] || break
+        echo "$name: $source unavailable ($cause) — retrying once in ${delay}s." >&2
+        sleep "$delay"
+    done
+    echo "$name could not reach the $source ($cause). No result about the packages — run it again later ($other is not affected)." >&2
+    return $WARNED
+}
+
 console_has() { php bin/console list --raw 2>/dev/null | awk '{print $1}' | grep -x "$1" >/dev/null; }
 
 # DE: Schritt ausführen. Rückgabe 0 = ok, SKIPPED = Voraussetzung fehlt im Projekt, sonst Fehler.
@@ -73,7 +145,19 @@ run_step() {
             echo "APP_SECRET in .env is empty"
             ;;
         composer-validate) composer validate --strict --no-check-publish ;;
-        composer-audit) composer audit --locked --abandoned=report ;;
+        composer-audit)
+            # DE: Ein Ausfall der Advisory-Quelle (Packagist/GitHub nicht erreichbar, HTTP ≠ 200, Timeout) ist kein Befund über
+            #     das Projekt: einmal wiederholen, dann Warnung statt Fehler (--strict macht sie rot) — wie importmap-audit.
+            #     Funde und alle anderen Fehler bleiben rot. --ignore-unreachable gibt es ab Composer 2.9.0; ältere Versionen
+            #     laufen ohne den Schalter weiter, ein Ausfall bleibt dort rot. Anlass: Befund W1 (11.12.2026), gleiche Lücke
+            #     wie sso-eurip-com Release-Lauf #26.
+            # EN: An outage of the advisory source says nothing about the project: retry once, then warn (--strict fails).
+            #     Findings and every other error still fail. Composer < 2.9.0 has no --ignore-unreachable and keeps failing.
+            local unreachable=()
+            composer audit --help 2>/dev/null | grep -q -- '--ignore-unreachable' && unreachable=(--ignore-unreachable)
+            run_audit "composer audit" "advisory source" importmap-audit composer_audit_outage \
+                composer audit --locked --abandoned=report "${unreachable[@]}"
+            ;;
         importmap-install)
             # DE: assets/vendor/ ist nicht versioniert. Ohne den Download scheitern cache-warmup und Tests später mit
             #     unverständlichen Fehlern (Sandbox/CI ohne Netz) — darum früh holen und die Ursache klar benennen.
@@ -108,19 +192,13 @@ run_step() {
             #     IP, GitHub-Runner teilen sich IPs. Scheitert der Abruf NUR am Ratenlimit (HTTP 403 „rate limit“), ist das
             #     kein Befund über das Projekt: Warnung statt Fehler (--strict macht sie wieder rot). Funde und alle anderen
             #     Fehler bleiben Fehler. Anlass: 21.11.2026 zweimal rote CI in skeleton (8.5) nur durch das Limit.
+            #     Dasselbe gilt für einen Ausfall des Dienstes (HTTP 5xx, Netzwerkfehler): erst ein Wiederholungsversuch,
+            #     dann Warnung. Anlass: sso-eurip-com Lauf 48582423143 (10.12.2026) rot durch „Error 502“, Versuch 2 grün.
             # EN: Symfony queries the GitHub advisory API without a token (60 requests/hour per IP, shared runner IPs).
             #     A failure caused only by the rate limit says nothing about the project: warn instead of fail.
-            local audit audit_rc
-            audit=$(php bin/console importmap:audit 2>&1)
-            audit_rc=$?
-            printf '%s\n' "$audit"
-            [[ $audit_rc -eq 0 ]] && return 0
-            if [[ $audit == *"Error 403 auditing packages"* && $audit == *"rate limit"* ]]; then
-                echo "importmap:audit could not reach the GitHub advisory API (rate limit for unauthenticated requests)." >&2
-                echo "No result about the packages — run it again later (composer-audit is not affected)." >&2
-                return $WARNED
-            fi
-            return "$audit_rc"
+            #     Same for an outage (HTTP 5xx, network error): retry once, then warn.
+            run_audit importmap:audit "GitHub advisory API" composer-audit importmap_audit_outage \
+                php bin/console importmap:audit
             ;;
         phpunit)
             [[ -d tests ]] || return $SKIPPED
