@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-17
+
 ### Fixed
 - `check`, step `importmap-audit`: an outage of the GitHub advisory API — HTTP 5xx (`Error 502 auditing packages`) or a network error from `symfony/http-client` (DNS, timeout, TLS) — no longer fails the step. It retries once after 10 seconds (`SYMFONY_STANDARDS_AUDIT_RETRY_DELAY`) and then warns like the rate limit does: there is no result about the packages. Findings and every other error still fail, `--strict` turns the warning into a failure, the rate limit is not retried. Covered by `tests/importmap-audit.sh`. Background: sso-eurip-com run 48582423143 (2026-12-10) failed on `Error 502 auditing packages`, the second attempt was green.
 - `check`, step `composer-audit`: an outage of the advisory source (Packagist or GitHub unreachable, HTTP status other than 200, timeout) no longer fails the step — same behaviour as `importmap-audit`. The step runs `composer audit --ignore-unreachable` (Composer 2.9.0 and later, detected via `composer audit --help`), so Composer exits 0 and reports `The following repositories were unreachable:`; the step treats that line as an outage, retries once after `SYMFONY_STANDARDS_AUDIT_RETRY_DELAY` seconds (default 10) and then warns: there is no result about the packages, an outage never passes silently as "no findings". Findings and every other error still fail, `--strict` turns the warning into a failure, abandoned packages are reported as before. Composer before 2.9.0 runs without the flag and still fails on an outage (exit 100). The retry loop is now shared with `importmap-audit`; its rate-limit message is a single line. Covered by the new `tests/composer-audit.sh`. Background: finding W1 (2026-12-11), the same gap as sso-eurip-com release run #26.
@@ -14,6 +16,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 - README "Deploy with test gate" and the `ci.yml` template document manual runs: `workflow_dispatch` restarts the checks for a commit whose push event got lost (e.g. GitHub Actions outage on 2026-12-02; the senior merge run triggers it automatically on the beta branch), never deploys. Projects whose `ci.yml` predates the template add `workflow_dispatch:` under `on:`.
+- The `ci.yml` template references the reusable workflow at `@v1.6.0`.
 - Template `.github/dependabot.yml`: `symfony/*` gets patch updates only — an `ignore` entry with `version-update:semver-minor` keeps Symfony minor upgrades (e.g. 8.1 → 8.2) out of the grouped `composer` pull request; they get their own change. Background: coole-hufe pull request #49 raised eight `symfony/*` packages to 8.2 while `framework-bundle`, `console`, `twig-bundle` and `extra.symfony.require` stayed on 8.1. The pattern also matches separately versioned packages such as `symfony/ux-*` and `symfony/monolog-bundle`. `init` never overwrites, so existing projects add the entry by hand.
 
 ## [1.5.1] - 2026-11-21
@@ -91,7 +94,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Templates: project tool configs, `ci.yml`, `deploy/post-deploy.sh`, `deploy/deploy.env`.
 - Workflow inputs `runs-on` (JSON) and `timeout-minutes`; on self-hosted runners `setup-php` runs in self-hosted mode and the database comes from `CI_DATABASE_*` instead of a service container.
 
-[Unreleased]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.3.0...v1.4.0
