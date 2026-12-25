@@ -4,8 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-25
+
 ### Changed
 - Reusable workflow: `mysql-version` on a self-hosted runner without a database (`CI_DATABASE_HOST` empty) now fails with a clear message instead of a refused connection to `127.0.0.1`. Covered by the new `tests/database-url.sh`.
+- The `ci.yml` template references the reusable workflow at `@v1.6.1`.
 
 ## [1.6.0] - 2026-12-17
 
@@ -97,7 +100,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Templates: project tool configs, `ci.yml`, `deploy/post-deploy.sh`, `deploy/deploy.env`.
 - Workflow inputs `runs-on` (JSON) and `timeout-minutes`; on self-hosted runners `setup-php` runs in self-hosted mode and the database comes from `CI_DATABASE_*` instead of a service container.
 
-[Unreleased]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/jostkleigrewe/symfony-standards/compare/v1.4.0...v1.5.0
