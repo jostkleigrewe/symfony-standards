@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+- Reusable workflow: `mysql-version` on a self-hosted runner without a database (`CI_DATABASE_HOST` empty) now fails with a clear message instead of a refused connection to `127.0.0.1`. Covered by the new `tests/database-url.sh`.
+
 ## [1.6.0] - 2026-12-17
 
 ### Fixed
