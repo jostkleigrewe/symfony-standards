@@ -120,12 +120,13 @@ The workflow adapts to the runner:
 - No Docker is assumed: instead of the MySQL service, the runner provides `CI_DATABASE_HOST`, `CI_DATABASE_USER`,
   `CI_DATABASE_PASSWORD` (and optionally `CI_DATABASE_VERSION`); each run gets its own database
   `ci_<repo>_<run id>_<attempt>`. The runner is responsible for dropping leftovers.
+  Without `CI_DATABASE_HOST` a workflow that sets `mysql-version` fails with a clear message.
 
 Never use a self-hosted runner for a public repository: anyone could run code on it through a pull request.
 
 ## Versioning
 
-Semver. Projects reference the workflow with a **pinned release tag** (`symfony-ci.yml@v1.6.0`), and Dependabot
+Semver. Projects reference the workflow with a **pinned release tag** (`symfony-ci.yml@v1.6.1`), and Dependabot
 (`package-ecosystem: github-actions` in `.github/dependabot.yml`, part of the templates: monthly, minor and patch
 grouped, no target-branch so pull requests go to the default branch `develop`) raises it by pull request.
 Major releases are ignored there on purpose — they can turn a green project red and need their own change.

@@ -74,7 +74,10 @@ jobs:
         env:
           MYSQL_VERSION: ${{ inputs.mysql-version }}
         run: |
-          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ] && [ -n "${CI_DATABASE_HOST:-}" ]; then
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ] && [ -z "${CI_DATABASE_HOST:-}" ]; then
+            echo "::error::mysql-version is set, but this self-hosted runner provides no database (CI_DATABASE_HOST is empty). Remove mysql-version or give the runner its own CI database."
+            exit 1
+          elif [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # One database per run on the runner's CI database server (user may only use ci_*; max. 64 characters).
             short="$(basename "$GITHUB_REPOSITORY" | tr -c 'a-zA-Z0-9\n' '_' | cut -c1-20)"
             db="ci_${short}_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
